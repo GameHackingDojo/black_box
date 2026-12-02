@@ -1,0 +1,12 @@
+(
+  id: "ollama",
+  name: "Ollama",
+  base_url: "http://127.0.0.1:11434/v1",
+  api_key_env: ["OLLAMA_API_KEY"],
+  models: [
+    (id: "qwen3:8b", name: "Qwen3 8B", tools: true),
+    (id: "gemma3:4b", name: "Gemma 3 4B", tools: true),
+    (id: "llama3.3", name: "Llama 3.3", tools: true),
+    (id: "deepseek-r1:8b", name: "DeepSeek R1 8B", tools: false),
+  ],
+)

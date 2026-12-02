@@ -1,0 +1,17 @@
+(
+  id: "openrouter",
+  name: "OpenRouter",
+  base_url: "https://openrouter.ai/api/v1",
+  api_key_env: ["OPENROUTER_API_KEY"],
+  models: [
+    (id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", tools: true),
+    (id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", tools: true),
+    (id: "openai/gpt-6.2-sol", name: "GPT-6.2 Sol", tools: true),
+    (id: "google/gemini-4-carbon", name: "Gemini 4 Carbon", tools: true),
+    (id: "deepseek/deepseek-r1", name: "DeepSeek R1", tools: true),
+    (id: "qwen/qwen3-coder-30b-a3b", name: "Qwen3 Coder 30B", tools: true),
+    (id: "moonshotai/kimi-k2.7-code", name: "Kimi K2.7 Code", tools: true),
+    (id: "z-ai/glm-4.6", name: "GLM 4.6", tools: true),
+    (id: "meta-llama/llama-4-maverick", name: "Llama 4 Maverick", tools: true),
+  ],
+)

@@ -1,0 +1,9 @@
+(
+  id: "llamacpp",
+  name: "llama.cpp",
+  base_url: "http://127.0.0.1:8080/v1",
+  api_key_env: [],
+  models: [
+    (id: "local-model", name: "Loaded model", tools: true),
+  ],
+)

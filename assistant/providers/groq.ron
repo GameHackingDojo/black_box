@@ -1,0 +1,11 @@
+(
+  id: "groq",
+  name: "Groq",
+  base_url: "https://api.groq.com/openai/v1",
+  api_key_env: ["GROQ_API_KEY"],
+  models: [
+    (id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B", tools: true),
+    (id: "qwen/qwen3-32b", name: "Qwen3 32B", tools: true),
+    (id: "openai/gpt-oss-120b", name: "GPT-OSS 120B", tools: true),
+  ],
+)

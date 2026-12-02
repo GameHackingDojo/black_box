@@ -1,0 +1,174 @@
+[workspace]
+resolver = "3"
+members = ["black_box", "assistant", "common", "mm", "pm", "ms", "dbg", "probe", "injector", "script", "ce", "shm_abi", "image_libc", "overlay", "overlay_host", "gpu", "scene", "studio"]
+
+default-members = ["black_box"]
+
+[workspace.package]
+publish = false
+edition = "2024"
+
+[workspace.dependencies]
+# black_box = {path = "black_box/"}
+common = { path = "common" }
+assistant = { path = "assistant" }
+
+mm = { path = "mm" }
+pm = { path = "pm" }
+ms = { path = "ms" }
+
+probe = { path = "probe" }
+injector = { path = "injector" }
+
+dbg = { path = "dbg" }
+script = { path = "script" }
+ce = { path = "ce" }
+
+shm_abi = { path = "shm_abi" }
+image_libc = { path = "image_libc" }
+overlay = { path = "overlay" }
+overlay_host = { path = "overlay_host" }
+gpu = { path = "gpu" }
+scene = { path = "scene" }
+studio = { path = "studio" }
+
+
+# ##############
+#
+# ##############
+
+kutility = { path =  "../kutility", features = ["consts"] }
+
+# ######################################
+#
+# External crates
+#
+# ######################################
+
+iced-x86 = { version = "1.21", features = ["code_asm"] }
+derive_more = { version = "2.1", features = ["full"] }
+
+strum = "0.28"
+strum_macros = "0.28"
+parse-display = "0.11"
+parse-display-derive = "0.11"
+bincode = "2.0"
+faster-hex = "0.10"
+obfstr = "0.4"
+num-format = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ron = "0.12"
+webbrowser = "1.2"
+clipboard-win = "5.4"
+time = "0.3"
+reqwest = { version = "0.13", features = ["blocking", "json"] }
+hex-literal = "1.1"
+parking_lot = "0.12"
+widestring = "1.2"
+dashmap = "6.1"
+memmap2 = "*"
+bitflags = "2"
+
+procfs = "*"
+
+# Channels
+crossbeam = "0.8"
+
+# RNG
+rand = "0.10"
+getrandom = "0.4"
+
+# Encryption
+chacha20poly1305 = "0.11"
+pqcrypto-kyber = "0.8"
+pqcrypto-traits = "0.3"
+argon2 = "0.5"
+
+blake3 = "*"
+
+# Black box
+console = "0.16"
+paste = "1.0"
+skiplist = "1.1"
+crossbeam-skiplist = "0.1"
+memchr = "2.8"
+pelite = "0.10"
+goblin = "0.9"
+microseh = "1.1"
+bytemuck = { version = "1.25", features = ["min_const_generics"] }
+bytemuck_derive = "1.12"
+
+thiserror = "*"
+rayon = "*"
+rhai = "*"
+wasmtime = "*"
+wat = "*"
+lz4_flex = "*"
+
+# Text search
+
+# Already in the tree at this version via parse-display, so naming it here adds
+# nothing new to the build. The script editor's find and replace is the first
+# thing to actually use it; everything else only reaches it by accident.
+regex = "1"
+
+# XML parsing
+quick-xml = { version = "0.36", features = ["serde"] }
+mlua = { version = "0.10", features = ["lua53", "vendored"] }
+
+# ######################################
+#
+# Linux
+#
+# ######################################
+
+rustix = "*"
+nix = {version = "*", features = ["ptrace", "uio"] }
+# libc = "*"
+
+# ######################################
+#
+# Windows
+#
+# ######################################
+
+ntapi = "0.4"
+windows = {version = "*" ,features = [
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_Memory",
+  "Win32_Storage_FileSystem",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_System_Kernel",
+  "Win32_System_WindowsProgramming",
+  "Win32_System_ProcessStatus",
+  "Win32_System_SystemInformation",
+
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_Graphics_Gdi",
+
+  "Wdk_System_SystemServices",
+  "Wdk_System_Threading",
+  "Wdk_Foundation",
+  "Wdk_System_SystemInformation",
+  "Wdk_Storage_FileSystem",
+]}
+
+# winapi = { version = "0.3", features = [
+#   "dwmapi",
+#   "winuser",
+#   "uxtheme",
+#   "synchapi",
+#   "handleapi",
+#   "memoryapi",
+#   "processthreadsapi",
+#   "consoleapi",
+#   "wincon",
+#   "libloaderapi",
+#   "errhandlingapi",
+#   "winerror",
+#   "securitybaseapi",
+# ] }

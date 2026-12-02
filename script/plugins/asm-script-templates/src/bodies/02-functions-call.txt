@@ -1,0 +1,118 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+aobscan%isModuleScan%(aob_%cheatName%, %moduleName%, %signature%)   //%searchPattern%   //%injectAddress%
+//aobscanregion%isModuleScan%(aob_%cheatName%,000000000000, FFFFFFFFFFFF, %moduleName%, %signature%)   //%searchPattern%   //%injectAddress%
+//registersymbol(aob_%cheatName%)
+aobscan%isModuleScan%(aob_fn_%cheatName%, %moduleName%, %signature%)   //Address
+//registersymbol(aob_fn_%cheatName%)
+alloc(newmem_%cheatName%, 256, %moduleName%)
+alloc(oldBytes_%cheatName%, %replacedInstructionsSize%, %moduleName%)
+registersymbol(oldBytes_%cheatName%)
+alloc(flag_%cheatName%, 8, %moduleName%)
+registersymbol(flag_%cheatName%)
+//alloc(argument_%cheatName%, 8, %moduleName%)
+//registersymbol(argument_%cheatName%)
+
+
+oldBytes_%cheatName%:
+  readmem(aob_%cheatName%, %replacedInstructionsSize%)          //Adjustment bytes count: 0%aobAdjust%
+  //define(OB, oldBytes_%cheatName%)
+
+flag_%cheatName%:
+  dq 0
+
+//argument_%cheatName%:
+  //dq 0
+
+newmem_%cheatName%:
+  cmp qword ptr [flag_%cheatName%],1
+  jne label_off_%cheatName%
+
+  //cmp qword ptr [argument_%cheatName%],0
+  //je label_off_%cheatName%
+
+  mov qword ptr [flag_%cheatName%],2
+
+  push rax
+  //push rbx
+  push rcx
+  push rdx
+  //push rsi
+  //push rdi
+  //push rsp
+  //push rbp
+  push r8
+  push r9
+  push r10
+  push r11
+  push r12
+  //push r13
+  //push r14
+  //push r15
+
+  sub rsp,20
+  //mov rcx,argument_%cheatName%
+  //mov rcx,[rcx]
+  call aob_fn_%cheatName%
+  add rsp,20
+
+  //pop r15
+  //pop r14
+  //pop r13
+  pop r12
+  pop r11
+  pop r10
+  pop r9
+  pop r8
+  //pop rbp
+  //pop rsp
+  //pop rdi
+  //pop rsi
+  pop rdx
+  pop rcx
+  //pop rbx
+  pop rax
+
+label_off_%cheatName%:
+  mov qword ptr [flag_%cheatName%],0
+
+  //jmp label_original_code_%cheatName%
+
+label_original_code_%cheatName%:
+  //reassemble(aob_%cheatName%)          //Hex
+  %reassemble_lines%
+  jmp label_return_%cheatName%
+
+aob_%cheatName%:          //Hex          //Adjustment bytes count: 0%aobAdjust%
+  jmp newmem_%cheatName%
+%_nopLines%
+
+label_return_%cheatName%:
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+aob_%cheatName%:          //Hex          //Adjustment bytes count: 0%aobAdjust%
+  readmem(oldBytes_%cheatName%, %replacedInstructionsSize%)
+  //db %originalBytes%
+
+unregistersymbol(*)
+dealloc(*)
+
+//unregistersymbol(aob_%cheatName%)
+//dealloc(newmem_%cheatName%)
+
+%additionalInfo%
+<<DISABLE_END>>

@@ -1,0 +1,11 @@
+(
+  id: "fireworks",
+  name: "Fireworks AI",
+  base_url: "https://api.fireworks.ai/inference/v1",
+  api_key_env: ["FIREWORKS_API_KEY"],
+  models: [
+    (id: "accounts/fireworks/models/llama-v3p3-70b-instruct", name: "Llama 3.3 70B", tools: true),
+    (id: "accounts/fireworks/models/qwen3-coder-30b-a3b-instruct", name: "Qwen3 Coder 30B", tools: true),
+    (id: "accounts/fireworks/models/deepseek-r1", name: "DeepSeek R1", tools: false),
+  ],
+)

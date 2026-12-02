@@ -1,0 +1,28 @@
+[package]
+name = "injector"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+shm_abi = { path = "../shm_abi" }
+overlay = { path = "../overlay", features = ["opengl"] }
+obfstr.workspace = true
+common.workspace = true
+goblin.workspace = true
+iced-x86 = { workspace = true, features = ["code_asm"] }
+
+[target.'cfg(windows)'.dependencies]
+widestring.workspace = true
+ntapi.workspace = true
+windows.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "*", features = ["ptrace", "uio", "process", "signal"] }
+libc = "*"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# 0.6 carries `thread_create_running`, the `task_dyld_info` layout and the
+# thread-state flavors the dlopen injector needs; 0.4 is missing them.
+mach2 = "0.6"
+libc = "*"

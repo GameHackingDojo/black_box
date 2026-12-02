@@ -1,0 +1,45 @@
+[package]
+name = "black_box"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[features]
+assistant = ["dep:assistant"]
+ce = []
+dbg = []
+excp = []
+inj = []
+overlay = ["dep:overlay_host"]
+manmap = []
+mm = []
+ms = []
+pm = []
+script = []
+all = [
+  "assistant",
+  "ce",
+  "dbg",
+  "excp",
+  "inj",
+  "mm",
+  "ms",
+  "pm",
+  "script",
+]
+
+[dependencies]
+assistant = { workspace = true, optional = true }
+ce.workspace = true
+common.workspace = true
+mm.workspace = true
+pm.workspace = true
+ms.workspace = true
+injector.workspace = true
+dbg.workspace = true
+overlay.workspace = true
+overlay_host = { workspace = true, optional = true }
+script.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

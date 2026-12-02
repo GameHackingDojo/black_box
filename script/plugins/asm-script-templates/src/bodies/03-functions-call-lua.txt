@@ -1,0 +1,154 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Name       : %cheatName%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+{$Lua}
+if syntaxcheck then return end
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+local function scriptEnable_%cheatName%()
+aob_%cheatName% = AOBScanModuleUnique("%moduleName%", "%signature%")   --"%searchPattern%"   --"%injectAddress%"
+aob_fn_%cheatName% = AOBScanModuleUnique("%moduleName%", "%signature%")   --Address
+newmem_%cheatName% = allocateMemory(256, aob_%cheatName%)
+addresses_%cheatName% = allocateMemory(40, aob_%cheatName%)
+oldBytes_%cheatName% = copyMemory(aob_%cheatName%, %replacedInstructionsSize%)
+
+if aob_%cheatName% == 0 or aob_%cheatName% == nil or 
+  newmem_%cheatName% == 0 or newmem_%cheatName% == nil or 
+  --addresses_%cheatName% == 0 or addresses_%cheatName% == nil or 
+  oldBytes_%cheatName% == 0 or oldBytes_%cheatName% == nil 
+  then
+  createTimer(10, function() memrec.Active = false end)
+end
+
+registerSymbol("%aob_cheatName%", aob_%cheatName%)
+registerSymbol("%aob_fn_cheatName%", aob_fn_%cheatName%)
+registerSymbol("flag_%cheatName%", addresses_%cheatName%)
+--registerSymbol("argument_%cheatName%", addresses_%cheatName% + 8)
+
+local scriptAsm_%cheatName% = 
+[[
+flag_%cheatName%:
+  dq 0
+
+//argument_%cheatName%:
+  //dq 0
+
+newmem_%cheatName%:
+  cmp qword ptr [flag_%cheatName%],1
+  jne label_off_%cheatName%
+
+  //cmp qword ptr [argument_%cheatName%],0
+  //je label_off_%cheatName%
+
+  mov qword ptr [flag_%cheatName%],2
+
+  push rax
+  //push rbx
+  push rcx
+  push rdx
+  //push rsi
+  //push rdi
+  //push rsp
+  //push rbp
+  push r8
+  push r9
+  push r10
+  push r11
+  push r12
+  //push r13
+  //push r14
+  //push r15
+
+  sub rsp,20
+  //mov rcx,argument_%cheatName%
+  //mov rcx,[rcx]
+  call aob_fn_%cheatName%
+  add rsp,20
+
+  //pop r15
+  //pop r14
+  //pop r13
+  pop r12
+  pop r11
+  pop r10
+  pop r9
+  pop r8
+  //pop rbp
+  //pop rsp
+  //pop rdi
+  //pop rsi
+  pop rdx
+  pop rcx
+  //pop rbx
+  pop rax
+
+label_off_%cheatName%:
+  mov qword ptr [flag_%cheatName%],0
+
+  //jmp label_original_code_%cheatName%
+
+label_original_code_%cheatName%:
+  //reassemble(aob_%cheatName%)          //Hex
+  %reassemble_lines%
+  jmp label_return_%cheatName%
+
+aob_%cheatName%:          //Hex
+  jmp newmem_%cheatName%
+%_nopLines%
+
+label_return_%cheatName%:
+]]
+
+autoAssemble(scriptAsm_%cheatName%)
+--local success_%cheatName%, disableinfo_%cheatName% = assert(autoAssemble(scriptAsm_%cheatName%))
+end
+--writeToClipboard(encodeFunction(scriptEnable_%cheatName%))
+--print("Script Enable %cheatName%:\n"..encodeFunction(scriptEnable_%cheatName%).."\n")
+--createAutoAssemblerForm("{$Lua}\n\n[Enable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptEnable_%cheatName%)..'"'..")()".."\n\n[Disable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptDisable_%cheatName%)..'"'..")()")
+writeToClipboard("decodeFunction("..'"'..encodeFunction(scriptEnable_%cheatName%)..'"'..")()")
+decodeFunction(scriptEnable_%cheatName%)()
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+local function scriptDisable_%cheatName%()
+oldBytes_%cheatName% = copyMemory(oldBytes_%cheatName%, %replacedInstructionsSize%, aob_%cheatName%)
+deAlloc(newmem_%cheatName%)
+--deAlloc(addresses_%cheatName%)
+unregisterSymbol("aob_%cheatName%")
+unregisterSymbol("aob_fn_%cheatName%")
+unregisterSymbol("flag_%cheatName%")
+unregisterSymbol("argument_%cheatName%")
+
+aob_%cheatName% = nil
+aob_fn_%cheatName% = nil
+newmem_%cheatName% = nil
+oldBytes_%cheatName% = nil
+
+--[[
+%additionalInfo%
+]]
+end
+--writeToClipboard(encodeFunction(scriptDisable_%cheatName%))
+--print("Script Disable %cheatName%:\n"..encodeFunction(scriptDisable_%cheatName%).."\n")
+createAutoAssemblerForm([[{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Name       : %cheatName%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}]].."\n\n{$Lua}\n\n[Enable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptEnable_%cheatName%)..'"'..")()".."\n\n[Disable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptDisable_%cheatName%)..'"'..")()")
+decodeFunction(scriptDisable_%cheatName%)()
+<<DISABLE_END>>

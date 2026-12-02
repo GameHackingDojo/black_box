@@ -1,0 +1,14 @@
+[package]
+name = "studio"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+shm_abi = { path = "../shm_abi" }
+scene = { path = "../scene" }
+dbg = { path = "../dbg" }
+crossbeam.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+ron.workspace = true

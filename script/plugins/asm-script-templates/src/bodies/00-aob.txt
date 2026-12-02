@@ -1,0 +1,55 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+aobscan%isModuleScan%(aob_%cheatName%, %moduleName%, %signature%)   //%searchPattern%   //%injectAddress%
+//aobscanregion%isModuleScan%(aob_%cheatName%, 000000000000, FFFFFFFFFFFF, %moduleName%, %signature%)   //%searchPattern%   //%injectAddress%
+//registersymbol(aob_%cheatName%)
+alloc(newmem_%cheatName%, 256, %moduleName%)
+alloc(oldBytes_%cheatName%, %replacedInstructionsSize%, %moduleName%)
+registersymbol(oldBytes_%cheatName%)
+
+oldBytes_%cheatName%:
+  readmem(aob_%cheatName%, %replacedInstructionsSize%)          //Adjustment bytes count: 0%aobAdjust%
+  //define(OB, oldBytes_%cheatName%)
+
+newmem_%cheatName%:
+  //add your code here
+  //jmp label_original_code_%cheatName%
+  
+label_original_code_%cheatName%:
+  //reassemble(aob_%cheatName%)          //Hex
+  %reassemble_lines%
+  jmp label_return_%cheatName%
+
+aob_%cheatName%:          //Hex          //Adjustment bytes count: 0%aobAdjust%
+  jmp newmem_%cheatName%
+%_nopLines%
+
+label_return_%cheatName%:
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+aob_%cheatName%:          //Hex          //Adjustment bytes count: 0%aobAdjust%
+  readmem(oldBytes_%cheatName%, %replacedInstructionsSize%)
+  //db %originalBytes%
+
+unregistersymbol(*)
+dealloc(*)
+
+//unregistersymbol(aob_%cheatName%)
+//dealloc(newmem_%cheatName%)
+
+%additionalInfo%
+<<DISABLE_END>>

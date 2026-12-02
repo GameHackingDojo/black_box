@@ -1,0 +1,10 @@
+(
+  id: "xai",
+  name: "xAI",
+  base_url: "https://api.x.ai/v1",
+  api_key_env: ["XAI_API_KEY"],
+  models: [
+    (id: "grok-4.7", name: "Grok 4.7", tools: true),
+    (id: "grok-4.6", name: "Grok 4.6", tools: true),
+  ],
+)

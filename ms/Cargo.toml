@@ -1,0 +1,35 @@
+[package]
+name = "ms"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+common.workspace = true
+mm.workspace = true
+pm.workspace = true
+dbg.workspace = true
+
+kutility.workspace = true
+
+memchr.workspace = true
+obfstr.workspace = true
+crossbeam.workspace = true
+rayon.workspace = true
+serde.workspace = true
+bytemuck.workspace = true
+bytemuck_derive.workspace = true
+derive_more.workspace = true
+num-format.workspace = true
+parking_lot.workspace = true
+strum.workspace = true
+strum_macros.workspace = true
+
+lz4_flex.workspace = true
+bitflags.workspace = true
+
+
+
+[target.'cfg(windows)'.dependencies]
+ntapi.workspace = true
+windows.workspace = true

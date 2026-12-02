@@ -1,0 +1,22 @@
+[package]
+name = "probe"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shm_abi = { path = "../shm_abi" }
+image_libc = { path = "../image_libc" }
+libc = "0.2"
+ctor = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+ntapi.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+mm = { path = "../mm" }
+common = { path = "../common" }

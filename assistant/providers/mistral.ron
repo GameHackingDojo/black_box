@@ -1,0 +1,11 @@
+(
+  id: "mistral",
+  name: "Mistral",
+  base_url: "https://api.mistral.ai/v1",
+  api_key_env: ["MISTRAL_API_KEY"],
+  models: [
+    (id: "mistral-large-latest", name: "Mistral Large", tools: true),
+    (id: "mistral-small-latest", name: "Mistral Small", tools: true),
+    (id: "codestral-latest", name: "Codestral", tools: true),
+  ],
+)

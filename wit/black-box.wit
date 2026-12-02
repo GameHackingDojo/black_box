@@ -1,0 +1,284 @@
+// The black_box plugin ABI.
+//
+// This file is the ABI. It is versioned by its own package identifier, and the
+// rules below are enforced by wasmtime's component linker at instantiation time,
+// not by a test we wrote. That is the whole reason it is a WIT world and not a
+// hand-rolled byte-offset table.
+//
+// WHAT EVOLVES HOW -- measured, not assumed. Every row was produced by building
+// one frozen 1.0.0 plugin and loading it against a host built from a modified
+// copy of this file:
+//
+//   1.0.0 -> 1.0.1  no shape change                       old plugin WORKS
+//   1.0.0 -> 1.1.0  a function added                       old plugin WORKS
+//   1.0.0 -> 1.2.0  a field appended to `rec`             old plugin FAILS
+//   1.0.0 -> 2.0.0  a signature changed (u64 -> s64)      old plugin FAILS
+//   1.0.0 -> 3.0.0  no shape change, version only         old plugin FAILS
+//
+// The mechanism is two independent checks. The import name is matched against a
+// semver range, which is why 3.0.0 is rejected with byte-identical shapes; and
+// the export is then structurally type-checked, which is why 1.2.0 is rejected
+// even though it sits inside ^1.0.0.
+//
+// THE RULE THAT BITES: appending a field to a record retires every existing
+// plugin. A field addition looks additive and is not. Once a record ships, treat
+// its field list as frozen -- add a new record type instead. This is stricter
+// than a byte-offset table with an append-only convention, and it is stricter on
+// purpose: the append-only convention is a promise, and a promise that is broken
+// silently is how a two-day bug presents as a kernel fault.
+//
+// Every failure above is a load-time refusal. None of them can produce a wrong
+// answer that looks like a right one -- that is the property being bought, and
+// it holds for all five rows.
+//
+// The MESSAGE is uneven, and this was measured rather than assumed:
+//
+//   record field added   "type mismatch with results: expected record of 4
+//                         fields, found 3 fields"               <- names the cause
+//   signature changed    "instance export `get-rec` has the wrong type:
+//                         function implementation is missing"   <- MISLEADING
+//   version-only bump    "function implementation is missing"   <- also misleading,
+//                         and the shapes are byte-identical
+//
+// So a narrowed signature and a major-version bump are both reported as though
+// something were absent, when nothing is. A host that surfaces only the linker's
+// message sends plugin authors hunting for a missing function. The host is
+// expected to report the version mismatch itself -- compare what the plugin asks
+// for against what this build provides -- and to stay silent when the versions
+// ARE compatible, because then the refusal genuinely is a shape problem and the
+// linker's message is the accurate one. Getting that split wrong in the other
+// direction is just as bad: blaming the version for a record that grew inside
+// ^1.0.0 points at the wrong cause entirely. `abi_build::diagnose_mismatch` is
+// the reference, and `script/tests/component_compat.rs` pins both halves of the
+// rule against a frozen 1.0.0 plugin.
+//
+// THE THING THAT WILL BITE A HAND-WRITTEN PLUGIN: A DISCRIMINANT IS NOT ONE WIDE.
+// The same tag crosses in two different forms, and the difference is not
+// cosmetic. Going INWARD, as a function parameter, a variant or enum is FLAT and
+// its discriminant is an i32, because a core parameter is an i32. Coming
+// OUTWARD, into a return area, it is MEMORY, and its discriminant is the
+// smallest integer that can hold every case -- one byte for `option`, `enum`,
+// and every variant here. The payload then sits at its own natural alignment,
+// so `option<u64>` is a byte of tag, SEVEN bytes of padding you do not own, and
+// the u64 at offset 8.
+//
+// So a plugin that reads an outward tag as four bytes reads the tag and the
+// first three bytes of that padding. Every field after it is then correct, the
+// payload is correct, and only the tag is wrong -- and the wrongness is stale
+// memory, so it changes with what the plugin last did with its own scratch
+// space. This is the worst shape a bug can have, and it is why the offsets are
+// not left to be remembered: `component_abi.rs` checks the hand-written table in
+// the generator-less Zig guest against what `wit-bindgen-c` emits, field by
+// field, width included. See `the_zig_guests_hand_written_offsets_are_the_generator_s_offsets`.
+//
+// Two more places the same rule shows up, both measured rather than assumed:
+//   * A variant's payload is ONE slot sized by its WIDEST case, and every case
+//     reads it from the START of that slot. `register(u8)` therefore shares the
+//     first eight bytes of `relative-to`'s base rather than being pushed along
+//     to offset 64. The payload type does not move the offset.
+//   * A list or string return is a {ptr, len} pair the host allocates in the
+//     plugin's own memory through `cabi_realloc`, so the plugin owns it and
+//     must free it. A single record return is caller-owned and needs neither.
+//
+// WHO OWNS A STRING, AND WHY THE GENERATED API WILL NOT TELL YOU. The note
+// above covers strings the host HANDS OVER. It does not cover the ones a plugin
+// MAKES, and those are the trap, because the two constructors have opposite
+// ownership and the same type:
+//
+//   string-dup    allocates. The result is the plugin's, and it must free it.
+//   string-set    BORROWS. It stores the pointer it was given and allocates
+//                 nothing; the string still belongs to whoever passed it, and
+//                 freeing the result hands the allocator a pointer into
+//                 .rodata.
+//   string-free   frees whatever it is handed, with no way to ask which kind
+//                 it is.
+//
+// `wit-bindgen-c` names these `string_set` and `string_dup`, gives both the
+// same `string_t` type, and documents neither, so the C compiler cannot tell
+// them apart either. This is not hypothetical: three call sites in the probe
+// guest paired `string-set` with `string-free` and nothing failed for months,
+// because the original allocator answered a free of a foreign pointer by doing
+// arithmetic on the four bytes before it and usually did nothing visible. An
+// allocator that absorbs a caller error does not merely fail to report it, it
+// makes the error invisible -- which is worse, and it cost a rewrite to find.
+//
+// So the rule behind this boundary is stronger than "free what you were given":
+// an allocator MUST validate ownership before believing a pointer, and MUST
+// count a free of a foreign pointer rather than act on it. Both guests do this
+// -- the C shim reads a back-pointer and checks that the block really holds the
+// payload; the Zig guest writes a 16-byte magic header and clears it on free --
+// and both END `run` by asserting that count is zero. Both also exercise the
+// predicate in BOTH directions, a block just allocated recognised and a pointer
+// into read-only data not, because a counter that has only ever read zero has
+// not been shown to count.
+//
+// WHAT A LIST RETURN COSTS, measured so it is not guessed: `bulk-instrs` with
+// n = 20 000 costs about 3 500 ns per record in either guest, of which the
+// host's own list-building and copying is 56 ns. The other 98 % is the boundary
+// plus the plugin's per-element allocation, and that is the number a zero-copy
+// design would have to beat. It is a gate rather than a printed figure because
+// the same shape over a first-fit scan of every block -- instead of a free
+// list -- costs about 17 800 ns a record, and only a bound notices.
+
+package black-box:abi@1.0.0;
+
+interface types {
+    // 32 bytes of the shape the real record set has: u64, u32, u32, u64, bool,
+    // u32, with three padding bytes. The padding is the point -- a byte-offset
+    // table would have to specify it, and this does not.
+    record rec {
+        address: u64,
+        length: u32,
+        flag-bits: u32,   // 'flags' is a WIT keyword
+        target: u64,
+        is-relative: bool,
+        opcode: u32,
+    }
+
+    enum condition {
+        none,
+        equal,
+        above,
+        below,
+    }
+
+    // A tagged union, which has no direct equivalent in a byte-offset table.
+    // A WIT case carries exactly one payload, so multiple named fields have to
+    // be wrapped in a record. That is a real shape change, not a syntax quibble:
+    // the C side gets a tag plus a nested struct instead of a flat one.
+    record rel-target {
+        base: u64,
+        offset: u64,
+    }
+
+    variant location {
+        absolute(u64),
+        relative-to(rel-target),
+        register(u8),
+        none,
+    }
+
+    // A record containing a string, an optional, an enum and a variant. This is
+    // the shape the disassembler's instruction record has to cross as.
+    record instr {
+        address: u64,
+        length: u8,
+        text: string,
+        is-ip-relative: bool,
+        ip-rel-address: option<u64>,
+        cond: condition,
+        where: location,
+    }
+
+    enum read-error {
+        unmapped,
+        not-aligned,
+        truncated,
+        permission,
+    }
+
+    // The general-purpose registers: the set a plugin addresses by name, and the
+    // one register set that does not move. This is deliberately NOT iced-x86's
+    // `Register`, which has hundreds of cases and grows with each iced release --
+    // carrying that would tie the ABI's meaning to iced's numbering, so an iced
+    // upgrade would silently change what an existing value meant. Anything from
+    // iced's open-ended sets crosses as a name instead; see `code-name` below.
+    enum register {
+        rax, rbx, rcx, rdx,
+        rsi, rdi, rbp, rsp,
+        r8, r9, r10, r11,
+        r12, r13, r14, r15,
+    }
+}
+
+interface host {
+    use types.{rec, condition, location, instr, read-error, register};
+
+    //  1. layout discovery for one record type
+    record-size: func() -> u32;
+    //  2. a u64 above 2^53 as a return value
+    read-address: func() -> u64;
+    //  3. a u64 above 2^53 as a parameter
+    echo-address: func(v: u64) -> u64;
+    //  4. a list of records
+    get-records: func() -> list<rec>;
+    //  5. strings in both directions
+    format-instr: func(text: string) -> string;
+    //  6. a fallible read
+    read-at: func(addr: u64) -> result<rec, read-error>;
+    //  7. an optional result
+    find-opcode: func(op: u32) -> option<u64>;
+    //  8. an enum across the boundary
+    classify: func(flag-bits: u32) -> condition;
+    //  9. a 128-bit value. WIT has no 128-bit integer -- the widest is u64 --
+    //     so this is two u64s, which is the same choice a byte-offset table makes.
+    add-128: func(a: tuple<u64, u64>, b: tuple<u64, u64>) -> tuple<u64, u64>;
+    // 10. a heterogeneous multi-value return
+    hi-lo-32: func(v: tuple<u64, u64>) -> tuple<u32, u32>;
+    // 11. a float carried as bits, so a NaN payload is data
+    bits-to-float: func(bits: u64) -> f64;
+    // 12. a variant in
+    describe: func(loc: location) -> string;
+    // 13. a nested record with a string, an optional, an enum and a variant
+    make-instr: func(i: instr) -> u32;
+    // 14. three return values
+    triple: func(a: u64, b: u64, c: u64) -> tuple<u64, u64, u64>;
+    // 15. an open-ended bitfield, not an enum
+    capabilities: func() -> u64;
+    // 16. a large record list, to price the copy that a list return forces
+    bulk-records: func(count: u32) -> list<rec>;
+
+    // ---- shape probe, second set. These exist to carry shapes the first set
+    // ---- did not, and they are expected to be retired when the real op set is
+    // ---- written; the types above are the part that survives.
+
+    // 17. a byte list. This is the shape `read-bytes`, `assemble` and a
+    //     signature's `list<option<u8>>` all need, and it is the one list the
+    //     canonical ABI special-cases: elements are bytes, so there is no
+    //     per-element drop and the plugin must not try to free them individually.
+    read-bytes: func(addr: u64, len: u32) -> list<u8>;
+    // 18. the same list in the other direction, because a parameter list is a
+    //     different lowering from a returned one.
+    echo-bytes: func(bytes: list<u8>) -> list<u8>;
+    // 19. the 16-case enum as a parameter.
+    get-register: func(r: register) -> u64;
+    // 20. the same enum as a return, in one call, so a tag cannot be right on
+    //     the way in and wrong on the way out without failing here.
+    set-register: func(r: register, value: u64) -> register;
+    // 21. a list of enum, so the length is checked as well as the cases.
+    all-registers: func() -> list<register>;
+    // 22. a record holding a string, an option, an enum and a variant, as a
+    //     RETURN. Op 13 carries it inward; the return direction is where the host
+    //     must allocate the string inside the plugin's own memory, which is a
+    //     different mechanism and the one `disassemble` actually needs.
+    first-instr: func() -> instr;
+    // 23. and a list of them: a list whose elements each own a string, which is
+    //     the shape `disassemble` really returns and the most expensive thing in
+    //     this file to cross.
+    bulk-instrs: func(count: u32) -> list<instr>;
+    // 24. an identifier that is a name rather than a number. iced-x86's `Code`
+    //     has thousands of cases, so no enum can hold it, and a numeric id would
+    //     couple the ABI to iced's numbering. A name is stable across an iced
+    //     upgrade in a way that a number is not.
+    code-name: func() -> string;
+}
+
+interface plugin {
+    // 0 on success, otherwise the index of the failed assertion.
+    run: func() -> u32;
+    // Pull `k` lists of `n` records across the boundary. The host times the whole
+    // call and differences it against k = 0, which prices the copy a `list<rec>`
+    // return forces.
+    bench: func(n: u32, k: u32) -> u32;
+    // The same measurement for `list<instr>`, whose elements own strings, so the
+    // cost of the per-element cleanup is included rather than assumed.
+    bench-instrs: func(n: u32, k: u32) -> u32;
+    // The allocator's own bookkeeping, so the host can see whether the memory
+    // those calls allocated was reclaimed rather than leaked.
+    alloc-report: func() -> tuple<u32, u32, u32, u32, u32>;
+}
+
+world black-box-plugin {
+    import host;
+    export plugin;
+}

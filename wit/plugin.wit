@@ -1,0 +1,320 @@
+// The interface our plugins export.
+//
+// This is a SEPARATE package from `black-box:abi`, and that is deliberate. A
+// plugin's exports are the surface the HOST calls into; `black-box:abi`'s
+// imports are the surface a plugin calls out through. They grow for different
+// reasons and at different times, and putting them in one world would mean every
+// plugin that serves a different capability still has to satisfy every export of
+// every other one.
+//
+// WHAT IS IN HERE, AND WHY IT IS SO SMALL. Everything a plugin can do to the
+// machine lives in `black-box:abi`'s `host` interface, and a plugin gets all of
+// it. What is here is not that -- it is the small set of things a plugin OFFERS
+// the host, which for a template plugin is a list of templates and nothing else.
+// A plugin that does not read or write memory needs no host imports at all, and
+// a component that imports nothing is a legal component that the linker has no
+// reason to refuse.
+//
+// The `template` record lives INSIDE the `plugin` interface rather than in a
+// shared `types` interface alongside it. That is not a style preference. A WIT
+// interface can `use` a type from another interface in the same package, and
+// doing so makes that other interface a world item -- which, for a type-only
+// interface, means the world IMPORTS it. The host would then be obliged to
+// provide an interface full of record definitions in exchange for a list of
+// templates. Splitting it out looked tidier and cost a required import that no
+// host wants to implement.
+//
+// TWO VERSIONS, AND THEY ANSWER DIFFERENT QUESTIONS.
+//
+//   The package version below, `plugins@1.0.0`, is the SHAPE. The component
+//   linker checks it at instantiation: a plugin built against 1.1.0 will not
+//   load into a host that provides 1.0.0. This is the version that costs a
+//   plugin author their afternoon, and it is checked by something that is not
+//   our code.
+//
+//   `version` below is the CONTENT. It says which revision of the plugin this
+//   is -- which templates, whose bugs fixed. Two plugins can satisfy the same
+//   shape perfectly and one can still be the one you do not want, and nothing in
+//   the type system notices that. It is what the host compares before deciding
+//   whether a copy sitting in the config folder is current or stale.
+//
+// Both are required, and the second is not optional bookkeeping. A plugin that
+// does not say what it is makes a stale deployment indistinguishable from a
+// working one, which is the failure this project already paid for once: a
+// silent version skew that presented as a kernel bug and cost days. A host that
+// cannot tell a stale plugin from a current one is choosing not to look.
+//
+// WHAT A PLUGIN ACTUALLY HAS TO PROVIDE. Two exports, and -- this is the part
+// worth stating because it is not obvious from reading a header -- no allocator.
+//
+// The bindings generator emits C that calls `free`, `realloc`, `malloc`,
+// `strlen` and `memcpy`, because it cannot know in advance that a particular
+// plugin will not need them. So those symbols have to exist at link time. They
+// do not have to be a real libc, and they do not have to be reachable: a plugin
+// that serves its strings by reference into data it already owns can link
+// against declarations and four unreachable traps, and it will import nothing at
+// all. Both of the following are exercised by `script/tests/plugin_abi_c.rs`,
+// which builds one guest each way from this file and nothing but the generated
+// header:
+//
+//   * `string_set` stores a pointer. With static storage, `version` and
+//     `templates` are constants. Zero imports, zero allocations.
+//   * `string_dup` copies, through `cabi_realloc`. The generated bindings
+//     declare `cabi_realloc` `__weak__`, so a guest that defines its own
+//     overrides it -- no build flag, no registration, no allocator library. A
+//     bump allocator over a static array is enough.
+//
+// THAT IS NOT THE WHOLE STORY ANY MORE, AND THE RULE BELOW WAS MEASURED, NOT
+// ASSUMED. "No allocator" is true when the guest's exports take nothing and the
+// guest imports nothing -- which is what the two guests above did. It stops
+// being true the moment one of two things happens, and this world's `render`
+// does the first and `input-query` does the second:
+//
+//   * an exported function takes a linear-memory argument (any `string` in its
+//     signature), or
+//   * the guest imports a function that returns a string.
+//
+// In both cases wasmtime allocates the *caller's* argument area -- the callee's
+// argument space in the first case, the result area for the returned string in
+// the second -- by calling the GUEST'S OWN `cabi_realloc` (wasmtime's
+// `LowerContext::realloc`). A guest that does not export one does not necessarily
+// fail to encode or load; it can encode, load, list its templates, and then trap
+// on the first call into `render`. That is the worst kind of failure to find,
+// which is why the rule is written here and not in a header.
+//
+// The practical consequences for this world:
+//
+//   * Every guest must export `cabi_realloc`. A borrowing guest's allocator is
+//     a bump over a static array that only ever hands out space for the host's
+//     arguments, so "exported" does not mean "owns data"; it is the presence of
+//     the export that the platform requires, and its body can be tiny.
+//   * Exporting is not the same as defining. `wasm-ld` gc-sections drops a
+//     `cabi_realloc` nothing calls, and at this ABI nothing in the guest's own
+//     code calls it -- the HOST does. The build must force the export (the
+//     project's own guest builds with `--export=cabi_realloc`), or the module
+//     encodes, loads, lists, and traps on first call.
+//
+// Two consequences worth knowing before writing a plugin:
+//
+//   * C guests need `<stdlib.h>` and `<string.h>` for the generated code to
+//     compile at all, even when nothing calls what they declare. A guest that
+//     forgets them fails to build, which is a much better failure than the one
+//     below.
+//   * Omitting the definitions does not fail loudly. `free` and friends become
+//     undefined symbols, the linker turns them into `env::free` imports, and
+//     the component then fails to encode with "module was not valid ... requires
+//     an import interface named `env`". That names neither the cause nor the
+//     fix, and it is the first thing a C plugin author will hit.
+//
+// ONE LIMITATION, STATED RATHER THAN DISCOVERED. Wasmtime 48's post-return does
+// nothing, so a plugin that allocated cannot be given its memory back: the
+// canonical post-return hook is a no-op at this version. The host calls each
+// export once per load and never calls one twice, so a plugin that allocates
+// pays for its allocation once and the limit does not bite today. It is recorded
+// here because the day the host starts calling an export more than once, an
+// allocating plugin with a bounded bump allocator will run out of room, and
+// whoever changes that code should learn it from here rather than from a trap.
+//
+// A plugin that borrows has no such limit and no such failure mode. That is the
+// other reason it is the default.
+
+// WHY `version` IS A STRING. It is a value to be shown next to a plugin's name
+// in a list, and to be compared. Making it a number would force a decision now
+// about what increments mean that the first real release will not agree with.
+
+package black-box:plugins@1.0.0;
+
+/// What a plugin may ask the host to put in front of the user.
+///
+/// These are IMPORTS, and that is the first time this world has had any. The
+/// world used to import nothing, which was a property worth having: a component
+/// that imports nothing is a component the linker has no reason to refuse, and
+/// the whole no-allocator borrow story in `plugin_abi_c.rs` was built on the
+/// host's linker being empty. So the cost of adding these is stated plainly --
+/// every host now has to define eighteen functions it would rather not, and a
+/// guest that wants to ask the user something cannot be written without them.
+///
+/// The sixteen machine facts answer everything the shipped templates' placeholders
+/// ask for from a single attached snapshot: where the injection point is, what
+/// process and modules and symbols exist, how the bytes at an address decode.
+/// They are pure functions of that snapshot, so the same render twice gets the
+/// same answers. The two that show windows are the only ones a dialog host has
+/// to implement; the rest answer empty for a machine with nothing attached.
+///
+/// `author-name` is the one fact that is not about the target, and it is here
+/// rather than in the body because a body is the tool author's text: a name
+/// baked into it would be that author's name on every script anyone ever
+/// generates.
+///
+/// They are here because a template that cannot ask a question is a template
+/// that has to guess. The templates this project ships want a symbol name and an
+/// address, and a picker that inserts a template with a placeholder still in it
+/// is worse than no picker.
+///
+/// BOTH FUNCTIONS BLOCK, and that is a contract on the host rather than on the
+/// plugin. Each shows a window and does not return until the user answers. A
+/// host that calls `render` on its own UI thread will therefore deadlock: the
+/// dialog cannot be drawn while the thread that would draw it is parked inside
+/// the call. `render` belongs on a worker, with the request carried to the UI
+/// thread over a channel. A host that gets this wrong hangs on first use, which
+/// is the reason it is written down here rather than left to be discovered.
+interface host {
+    /// Ask the user for one line of text, and return what they typed.
+    ///
+    /// `none` when the user cancelled. An empty `string` is a real answer -- the
+    /// user cleared the box and pressed Ok -- which is why cancellation is
+    /// `option` and not an empty return. A template that treats "they cancelled"
+    /// as "they typed nothing" will happily generate a script with an empty
+    /// symbol name in it, and the failure shows up in the disassembler rather
+    /// than here.
+    ///
+    /// `default` seeds the box. It is a parameter and not something the plugin
+    /// has to set to "" to ask for an empty box, because every caller wants a
+    /// default and making the empty case a special spelling of it would be a
+    /// trap in a function whose whole job is asking a question.
+    input-query: func(title: string, prompt: string, default: string) -> option<string>;
+
+    /// Say something, and return whether the user acknowledged it.
+    ///
+    /// `offer-cancel` rather than a button list, and one `bool` back rather than
+    /// an index, because a template that wants a choice should say what the
+    /// choice means -- and the two questions a script asks are "are you sure"
+    /// and "did you read this". Both are one yes and one no. A caller wanting
+    /// three buttons wants a different function.
+    msg-box: func(title: string, message: string, offer-cancel: bool) -> bool;
+
+    /// The address the user has selected in the debugger, and the default
+    /// injection point for a render. A machine with nothing attached answers 0.
+    target-address: func() -> u64;
+
+    /// The display name for an address: `mod+0xOFF` with the offset in
+    /// uppercase, an exact symbol name, or plain uppercase hex when the
+    /// address is in no module.
+    name-for-address: func(address: u64) -> string;
+
+    /// The form an injection address is written as: `"mod"+0xOFF`, or plain
+    /// uppercase hex when the address is in no module. This is what fills
+    /// `%injectAddress%` and seeds the address box.
+    inject-address: func(address: u64) -> string;
+
+    /// The module containing `address`, if any.
+    module-name: func(address: u64) -> option<string>;
+
+    /// The base of the module containing `address`, or 0 when there is none.
+    /// Feeds the `+0xOFF` arithmetic the templates need.
+    module-address: func(address: u64) -> u64;
+
+    /// An exact symbol at `address`, if any -- the default offered for the
+    /// cheat name box.
+    symbol-name: func(address: u64) -> option<string>;
+
+    /// The main executable's own file name. Feeds the `function(...)` and
+    /// `exec(...)` call sites the templates write.
+    process-name: func() -> string;
+
+    /// The date this render is stamped with, `YYYY-MM-DD`. Every generated
+    /// script carries it in its header comment.
+    script-date: func() -> string;
+
+    /// Who the generated script credits, as the host's own settings spell it.
+    /// Feeds `%author%`, the one header line that is a preference rather than a
+    /// fact about the target: the same address rendered on two machines, by two
+    /// people, is two different scripts. `""` when the host has no name set, and
+    /// a host that has one should substitute its own default for an empty
+    /// answer rather than leave the line blank.
+    author-name: func() -> string;
+
+    /// The main executable's PE version as `major.minor.build.revision`, or
+    /// `""` when it has none readable. The templates check it against a
+    /// required version and abort with a message box when it is too old.
+    exe-version: func() -> string;
+
+    /// Parse what the user typed into an address box: `"mod"+0xOFF`, `mod+OFF`,
+    /// hex, or a symbol name. 0 means it did not resolve, which is what the
+    /// validation path treats as "ugly name, try again".
+    resolve-address: func(text: string) -> u64;
+
+    /// Raw target memory at `address`; empty when it cannot be read. Feeds
+    /// `%searchPattern%`, `%originalBytes%`, and `%signature%`.
+    read-bytes: func(address: u64, length: u32) -> list<u8>;
+
+    /// The number of bytes the instruction at `address` occupies, or 0 when it
+    /// does not decode. Feeds the walk that computes `%replacedInstructionsSize%`.
+    instruction-size: func(address: u64) -> u32;
+
+    /// The disassembled text of the instruction at `address`, with address
+    /// tokens resolved to module-relative names; `""` when it does not decode.
+    instruction-text: func(address: u64) -> string;
+
+    /// The opcode-solid signature over `count` instructions at `address`:
+    /// space-less lowercase hex with `xx` wildcards for the address-bearing
+    /// bytes. Feeds `%signature%`, which the templates generate with 40.
+    signature-at: func(address: u64, count: u32) -> string;
+
+    /// The CE "ORIGINAL CODE - INJECTION POINT" comment block around `address`,
+    /// with `radius` instructions either side. Feeds `%additionalInfo%`.
+    disassemble-window: func(address: u64, radius: u32) -> string;
+}
+
+
+interface plugin {
+    /// This plugin's own revision, as a string. Compared against what the host
+    /// has deployed, so a newer shipped plugin replaces an older deployed one
+    /// and an older one never replaces a newer one.
+    version: func() -> string;
+
+    /// The templates this plugin offers, in the order they should be offered.
+    ///
+    /// A list, not a page of results with a cursor: the whole set is small, it
+    /// is static for the life of the component, and a caller that has to make
+    /// two calls to discover whether there is a second page will get it wrong.
+    ///
+    /// This is metadata only. It does not carry the template text, because a
+    /// template that asks the user a question has no text until it has asked --
+    /// see `render`.
+    templates: func() -> list<template>;
+
+    /// One offered template.
+    record template {
+        /// Shown in the picker. Unique within one plugin, and the host relies on
+        /// that: `render` is addressed by this name, because a name is what the
+        /// picker showed the user and an index would go stale the moment a
+        /// plugin were reordered. Uniqueness is checked by the host at load and
+        /// reported rather than assumed.
+        name: string,
+        /// A keyboard accelerator for the row, or empty when there is none.
+        shortcut: string,
+        /// The editor language this template is written in, matched
+        /// case-insensitively against the host's own language names.
+        ///
+        /// A string, not an enum, and the reason is versioning. An enum makes
+        /// "the host gained a language" a breaking change to every plugin ever
+        /// written, so a user could not install a new build of the program
+        /// without also rebuilding their plugins. A string makes it a host-side
+        /// change: an unrecognised language shows a template nowhere, and the
+        /// host logs the name it did not recognise, which is the difference
+        /// between a plugin author who can see their mistake and one who
+        /// wonders why their template vanished.
+        language: string,
+    }
+
+    /// Produce the text for one named template, asking the user whatever it
+    /// needs to ask.
+    ///
+    /// Split from `templates` because the two happen at completely different
+    /// times and on completely different threads. Listing is cheap, silent, and
+    /// happens once at launch; rendering opens windows and happens on whatever
+    /// thread the user is on when they pick a row. A host that merged them would
+    /// either pop dialogs at startup or be unable to list without them.
+    ///
+    /// May call `host.input-query` and `host.msg-box` any number of times, and
+    /// must not assume the user answered: a cancelled `input-query` is a `none`,
+    /// and the right response is to return an empty string and insert nothing
+    /// rather than to guess.
+    render: func(name: string) -> string;
+}
+
+world script-templates {
+    import host;
+    export plugin;
+}

@@ -1,0 +1,44 @@
+[package]
+name = "dbg"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+common = { path = "../common" }
+shm_abi = { path = "../shm_abi" }
+mm = { path = "../mm" }
+injector = { path = "../injector" }
+crossbeam.workspace = true
+bitflags.workspace = true
+
+parse-display.workspace = true
+parse-display-derive.workspace = true
+strum.workspace = true
+strum_macros.workspace = true
+serde = { workspace = true, features = ["derive"] }
+ron.workspace = true
+
+iced-x86 = { workspace = true, features = ["gas", "intel", "nasm", "instr_info", "fast_fmt"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { workspace = true, features = ["ptrace", "signal", "uio"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { workspace = true, features = ["uio"] }
+mach2 = "0.4"
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+ntapi.workspace = true
+
+[dev-dependencies]
+# The host-side overlay deployment API, so the end-to-end example can drive the
+# real `detect` + embedded-image path instead of reading a `.so` off disk.
+overlay_host = { path = "../overlay_host" }
+# Types and setup for the native Vulkan test target (`vk_target`).  The target
+# still calls the present/acquire/create entry points through directly linked
+# symbols, so the injector has GOT slots to redirect.
+ash = "0.38"

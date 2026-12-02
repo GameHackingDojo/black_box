@@ -1,0 +1,21 @@
+[package]
+name = "gpu"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+# Device backends are added as features/modules; keep minimal deps here.
+# Actual API deps come in via features when needed.
+[features]
+default = []
+gl = []
+vk = []
+d3d8 = []
+d3d9 = []
+d3d10 = []
+d3d11 = []
+d3d12 = []
+metal = []
+mock = []
+all = ["gl", "vk", "d3d8", "d3d9", "d3d10", "d3d11", "d3d12", "metal", "mock"]

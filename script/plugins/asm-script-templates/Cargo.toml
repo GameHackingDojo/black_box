@@ -1,0 +1,30 @@
+[workspace]
+
+[package]
+name = "asm-script-templates"
+version = "1.0.0"
+# Not published, and deliberately outside the enclosing workspace: this is a
+# `wasm32-unknown-unknown` cdylib, and the enclosing workspace is built for the
+# host. Making it a member would mean every `cargo build` in the repository also
+# tried to build a wasm cdylib for x86_64, where its `extern` exports and its
+# empty panic handler are at best meaningless.
+publish = false
+edition = "2024"
+
+[lib]
+# A component starts life as a core wasm module, which is a cdylib. There is no
+# Rust dependency here at all -- the plugin is this crate, the WIT, and the
+# build step that turns the two into a component.
+crate-type = ["cdylib"]
+
+# The template bodies are already in the binary as data, and the only code is
+# two functions that hand out addresses of that data. Optimising for size rather
+# than for speed is the honest choice: there is no loop to speed up, and every
+# byte here is a byte shipped inside the host executable and written to the user's
+# config folder.
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = "symbols"

@@ -1,0 +1,9 @@
+[package]
+name = "scene"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+shm_abi = { path = "../shm_abi" }
+gpu = { path = "../gpu" }

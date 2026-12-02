@@ -1,0 +1,155 @@
+[package]
+name = "overlay"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# `macos_metal_target` is the macOS e2e target: a bare CAMetalLayer loop the
+# host harness (`overlay_host/examples/macos_metal_e2e.rs`) injects into.  It
+# is not auto-discovered so it can demand the `metal` feature -- the example
+# links the overlay's own ctor into the target, which is fine on macOS but
+# would drag the whole objc2 stack into a Linux `cargo check --examples`.
+[dependencies]
+shm_abi = { workspace = true }
+image_libc = { workspace = true }
+gpu = { workspace = true }
+scene = { workspace = true }
+# Same pair `probe` uses to get a library constructor and a thread out of a
+# library that will also be mapped by hand, where no constructor runs.
+ctor = "0.4"
+libc = "0.2"
+
+# Dear ImGui.  `imgui` is the high-level binding and is unconditional because
+# the protocol half builds its rows for it either way; the renderer is behind a
+# feature so this crate still compiles and tests on a headless box.
+#
+# There is deliberately no winit here.  The overlay has no window of its own --
+# it draws into the target's -- so a platform layer would only add a second
+# event source to fight the target's over.
+imgui = { version = "0.12", optional = true }
+egui = { version = "0.29", optional = true }
+egui_glow = { version = "0.29", optional = true }
+glow = { version = "0.13", optional = true }
+imgui-glow-renderer = { version = "0.12", optional = true }
+# Vulkan backend, bound to the target's own `VkDevice`.  `ash` is the raw
+# bindings the renderer is written against; `imgui-rs-vulkan-renderer` records
+# ImGui draw data into a command buffer the overlay submits to the target's
+# queue.  Both are optional so a protocol-only build stays dependency-light.
+ash = { version = "0.38", optional = true }
+imgui-rs-vulkan-renderer = { version = "1.16", optional = true }
+
+[features]
+default = ["ui-imgui"]
+# UI backends
+ui-imgui = ["dep:imgui"]
+ui-egui = ["dep:egui", "dep:egui_glow"]
+# Nothing renders without a backend, so the overlay defaults to compiling its
+# protocol half alone.  Pick a backend to get a drawable overlay.
+#
+# `opengl` drives a GLX/EGL/WGL target through the target's own context.
+# `vulkan` binds to the target's `VkDevice`/swapchain and draws through the Wine
+# PE->unix present thunk, which is the DXVK path.
+# `vulkan-native` binds to a native Vulkan target (Linux or Windows) and draws by
+# hooking the loader's exported `vkQueuePresentKHR` directly.  It shares the
+# `vulkan` renderer; only the capture hooks differ (real Vulkan signatures rather
+# than Wine thunks).
+opengl = ["dep:glow", "dep:imgui-glow-renderer", "dep:objc2-app-kit", "ui-imgui"]
+vulkan = ["dep:ash", "dep:imgui-rs-vulkan-renderer", "ui-imgui"]
+vulkan-native = ["dep:ash", "dep:imgui-rs-vulkan-renderer", "ui-imgui"]
+d3d = ["dep:windows", "ui-imgui"]
+# `metal` drives a `CAMetalLayer` target.  Unlike every other backend the hook
+# is installed by the overlay itself (an ObjC method swizzle on
+# `-[MTLCommandBuffer presentDrawable:]`), because there is no import slot or
+# vtable the injector could reach before the target's first frame.
+metal = ["dep:objc2-metal", "dep:objc2-quartz-core", "dep:objc2-app-kit", "ui-imgui"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Only the feature set `metal` is written against, rather than `default`: the
+# objc2 crates turn every header into a feature, and pulling all of Metal in to
+# use a dozen types would make this crate's macOS build minutes slower for
+# nothing.  Missing features show up as "cannot find type" during
+# `cargo check --target aarch64-apple-darwin`, so they are cheap to extend.
+#
+# These are not `optional`: they are already target-gated, which is the point,
+# and `metal` turning them on and off on a platform they never apply to would
+# only make the feature list longer.
+# `std` because the crate's own default is the only thing that turns it on, and
+# `exception` for `objc2::exception::catch`: a Metal target can raise an
+# Objective-C exception out of a driver call, and one unwinding through our hook
+# frame would take the target down with it.
+objc2 = { version = "0.6", default-features = false, features = ["std", "exception"] }
+# `NSGeometry` for `NSPoint`/`NSRect`, which the AppKit pointer query returns,
+# and `objc2-core-foundation` because those are aliases for the CoreGraphics
+# structs and the alias is gated on that dependency being present.
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSString",
+  "NSGeometry",
+  "objc2-core-foundation",
+] }
+objc2-metal = { version = "0.3", optional = true, default-features = false, features = [
+  "std",
+  "MTLAllocation",
+  "MTLArgument",
+  "MTLBuffer",
+  "MTLCommandBuffer",
+  "MTLCommandEncoder",
+  "MTLCommandQueue",
+  "MTLDefines",
+  "MTLDevice",
+  "MTLDrawable",
+  "MTLGPUAddress",
+  "MTLLibrary",
+  "MTLPixelFormat",
+  "MTLRenderCommandEncoder",
+  "MTLRenderPass",
+  "MTLRenderPipeline",
+  "MTLResource",
+  "MTLSampler",
+  "MTLTexture",
+  "MTLTypes",
+  "MTLVertexDescriptor",
+] }
+# `CAMetalDrawable` is gated on `objc2-metal`; `CALayer::bounds` and
+# `convertPoint:fromLayer:` -- the pointer mapping -- on `objc2-core-foundation`.
+objc2-quartz-core = { version = "0.3", optional = true, default-features = false, features = [
+  "CALayer",
+  "CAMetalLayer",
+  "objc2-metal",
+  "objc2-core-foundation",
+] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = [
+  "NSEvent",
+  # `NSOpenGLContext` and its `flushBuffer` selector are what the macOS OpenGL
+  # backend swizzles; the Metal backend never looks at this feature.
+  "NSOpenGL",
+  "NSResponder",
+  "NSView",
+  "NSWindow",
+  # `NSView::layer()` is what connects the drawable's layer back to the view
+  # whose window the pointer has to be read from, and `NSWindow::backingScaleFactor`
+  # is the retina scale the macOS OpenGL backend sizes its viewport with.
+  "objc2-quartz-core",
+  "objc2-core-foundation",
+] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "*", optional = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D9",
+  "Win32_Graphics_Direct3D10",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Direct3D12",
+  "Win32_Graphics_Direct3D_Fxc",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }

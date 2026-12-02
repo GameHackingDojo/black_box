@@ -1,0 +1,42 @@
+[package]
+name = "script"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+common.workspace = true
+mm.workspace = true
+ms.workspace = true
+pm.workspace = true
+dbg.workspace = true
+rhai.workspace = true
+wasmtime.workspace = true
+crossbeam.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+quick-xml.workspace = true
+ron.workspace = true
+goblin.workspace = true
+regex.workspace = true
+
+# The build script turns each built-in plugin crate into a component and leaves
+# it in OUT_DIR for `include_bytes!`. Both tools are used as libraries, so a
+# build needs nothing installed: a build that required a code generator on PATH
+# would work on the machine that wrote it and fail on every other one.
+[build-dependencies]
+wit-component = "0.259"
+wit-bindgen-core = "0.62"
+
+[dev-dependencies]
+wat.workspace = true
+# The plugin ABI gate builds a real C plugin and turns it into a real component,
+# so the gate needs the same two tools the developer would use -- as libraries,
+# so that `cargo test` needs nothing on PATH beyond clang and wasm-ld.
+wit-component = "0.259"
+wit-bindgen-core = "0.62"
+wit-bindgen-c = "0.62"
+# Used only to read a guest core module's import signatures, so that the
+# hand-written Rust guest can be checked against a real one rather than against
+# a memory of the canonical ABI.
+wasmparser = "0.259"

@@ -1,0 +1,10 @@
+(
+  id: "vllm",
+  name: "vLLM",
+  base_url: "http://127.0.0.1:8000/v1",
+  api_key_env: ["VLLM_API_KEY"],
+  models: [
+    (id: "Qwen/Qwen3-Coder-30B-A3B-Instruct", name: "Qwen3 Coder 30B", tools: true),
+    (id: "meta-llama/Llama-3.3-70B-Instruct", name: "Llama 3.3 70B", tools: true),
+  ],
+)

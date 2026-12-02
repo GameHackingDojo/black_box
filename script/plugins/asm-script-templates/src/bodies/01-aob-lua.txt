@@ -1,0 +1,90 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Name       : %cheatName%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+{$Lua}
+if syntaxcheck then return end
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+local function scriptEnable_%cheatName%()
+aob_%cheatName% = AOBScanModuleUnique("%moduleName%", "%signature%")   --"%searchPattern%"   --"%injectAddress%"
+newmem_%cheatName% = allocateMemory(256, aob_%cheatName%)
+--addresses_%cheatName% = allocateMemory(40, aob_%cheatName%)
+oldBytes_%cheatName% = copyMemory(aob_%cheatName%, %replacedInstructionsSize%)
+
+if aob_%cheatName% == 0 or aob_%cheatName% == nil or 
+  newmem_%cheatName% == 0 or newmem_%cheatName% == nil or 
+  --addresses_%cheatName% == 0 or addresses_%cheatName% == nil or 
+  oldBytes_%cheatName% == 0 or oldBytes_%cheatName% == nil
+  then
+  createTimer(10, function() memrec.Active = false end)
+end
+
+registerSymbol("aob_%cheatName%", aob_%cheatName%)
+
+local scriptAsm_%cheatName% = 
+[[
+newmem_%cheatName%:
+  //add your code here
+  //jmp label_original_code_%cheatName%
+  
+label_original_code_%cheatName%:
+  //reassemble(aob_%cheatName%)          //Hex
+  %reassemble_lines%
+  jmp label_return_%cheatName%
+
+aob_%cheatName%:          //Hex
+  jmp newmem_%cheatName%
+%_nopLines%
+
+label_return_%cheatName%:
+]]
+
+autoAssemble(scriptAsm_%cheatName%)
+--local success_%cheatName%, disableinfo_%cheatName% = assert(autoAssemble(scriptAsm_%cheatName%))
+end
+--writeToClipboard(encodeFunction(scriptEnable_%cheatName%))
+--print("Script Enable %cheatName%:\n"..encodeFunction(scriptEnable_%cheatName%).."\n")
+--createAutoAssemblerForm("{$Lua}\n\n[Enable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptEnable_%cheatName%)..'"'..")()".."\n\n[Disable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptDisable_%cheatName%)..'"'..")()")
+writeToClipboard("decodeFunction("..'"'..encodeFunction(scriptEnable_%cheatName%)..'"'..")()")
+decodeFunction(scriptEnable_%cheatName%)()
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+local function scriptDisable_%cheatName%()
+oldBytes_%cheatName% = copyMemory(oldBytes_%cheatName%, %replacedInstructionsSize%, aob_%cheatName%)
+deAlloc(newmem_%cheatName%)
+--deAlloc(addresses_%cheatName%)
+unregisterSymbol("aob_%cheatName%")
+
+aob_%cheatName% = nil
+newmem_%cheatName% = nil
+oldBytes_%cheatName% = nil
+
+--[[
+%additionalInfo%
+]]
+end
+--writeToClipboard(encodeFunction(scriptDisable_%cheatName%))
+--print("Script Disable %cheatName%:\n"..encodeFunction(scriptDisable_%cheatName%).."\n")
+createAutoAssemblerForm([[{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Name       : %cheatName%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}]].."\n\n{$Lua}\n\n[Enable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptEnable_%cheatName%)..'"'..")()".."\n\n[Disable]\n\n".."decodeFunction("..'"'..encodeFunction(scriptDisable_%cheatName%)..'"'..")()")
+decodeFunction(scriptDisable_%cheatName%)()
+<<DISABLE_END>>

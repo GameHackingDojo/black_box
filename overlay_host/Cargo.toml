@@ -1,0 +1,29 @@
+[package]
+name = "overlay_host"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+mm = { workspace = true }
+common = { workspace = true }
+# The injection recovery record is part of the shared region's ABI (`shm_abi`),
+# and this crate is the only one that knows both that record and the injector's
+# `OverlayInjection` it mirrors, so it owns the conversion between them.
+shm_abi = { path = "../shm_abi" }
+
+# The overlay is injected through the same manual-mapping path the probe uses,
+# and that path is what knows how to plant a present hook.  Gated to Linux
+# because that is the only platform whose overlay backend exists today; the
+# public surface below stays cross-platform so the control code that calls it
+# does not have to be.
+[target.'cfg(target_os = "linux")'.dependencies]
+injector = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+injector = { workspace = true }
+
+# macOS walks the target's dyld image list through the injector's Mach reader
+# and injects with the dlopen path there.
+[target.'cfg(target_os = "macos")'.dependencies]
+injector = { workspace = true }

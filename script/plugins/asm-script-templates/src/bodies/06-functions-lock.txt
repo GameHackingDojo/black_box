@@ -1,0 +1,108 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+aobscan%isModuleScan%(aob_%cheatName%, %moduleName%, %signature%)   //%searchPattern%   //%injectAddress%
+//aobscanregion%isModuleScan%(aob_%cheatName%, 000000000000, FFFFFFFFFFFF, %moduleName%, %signature%)   //%searchPattern%   //%injectAddress%
+//registersymbol(aob_%cheatName%)
+alloc(newmem_%cheatName%, 256, %moduleName%)
+alloc(oldBytes_%cheatName%, %replacedInstructionsSize%, %moduleName%)
+registersymbol(oldBytes_%cheatName%)
+alloc(lock_%cheatName%, 1, %moduleName%)
+
+oldBytes_%cheatName%:
+  readmem(aob_%cheatName%, %replacedInstructionsSize%)          //Adjustment bytes count: 0%aobAdjust%
+  //define(OB, oldBytes_%cheatName%)
+
+newmem_%cheatName%:
+  // One thread at a time.  `bts` is a locked read-modify-write, so setting
+  // bit 0 and finding it already set is one indivisible step -- two threads
+  // cannot both be told they won it.
+  push rax
+  mov eax, 1                        // Clears CF, so the jc below tests bts alone
+  lock bts [lock_%cheatName%], 0     // Atomically test-and-set bit 0 of the lock
+  pop rax
+  jc label_locked_%cheatName%       // Already set: another thread is inside,
+                                    // so stand aside and run the original code
+
+  push rax
+  push rbx
+  push rcx
+  push rdx
+  push rsi
+  push rdi
+  push rsp
+  push rbp
+  push r8
+  push r9
+  push r10
+  push r11
+  push r12
+  push r13
+  push r14
+  push r15
+
+  sub rsp,200
+  call functions
+  add rsp,200
+
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop r11
+  pop r10
+  pop r9
+  pop r8
+  pop rbp
+  pop rsp
+  pop rdi
+  pop rsi
+  pop rdx
+  pop rcx
+  pop rbx
+  pop rax
+
+  // Release, and only on the path that actually took the lock.  This used
+  // to sit under `label_unlock`, which the losing thread reached as well --
+  // so a thread that had just been told to stand aside would clear the bit
+  // the winner was still holding, and the thread after it walked straight in.
+  lock btr [lock_%cheatName%], 0     // Clear the lock bit
+label_locked_%cheatName%:
+
+label_original_code_%cheatName%:
+  //reassemble(aob_%cheatName%)          //Hex
+  %reassemble_lines%
+  jmp label_return_%cheatName%
+
+aob_%cheatName%:          //Hex          //Adjustment bytes count: 0%aobAdjust%
+  jmp newmem_%cheatName%
+%_nopLines%
+
+label_return_%cheatName%:
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+aob_%cheatName%:          //Hex          //Adjustment bytes count: 0%aobAdjust%
+  readmem(oldBytes_%cheatName%, %replacedInstructionsSize%)
+  //db %originalBytes%
+
+unregistersymbol(*)
+dealloc(*)
+
+//unregistersymbol(aob_%cheatName%)
+//dealloc(newmem_%cheatName%)
+
+%additionalInfo%
+<<DISABLE_END>>

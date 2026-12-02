@@ -1,0 +1,27 @@
+[package]
+name = "mm"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+common.workspace = true
+# process_manager.workspace = true
+obfstr.workspace = true
+
+strum.workspace = true
+strum_macros.workspace = true
+parse-display.workspace = true
+parse-display-derive.workspace = true
+serde = { workspace = true, features = ["derive"] }
+ron.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["mm"] }
+nix = { workspace = true, features = ["uio", "ptrace"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mach2 = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+ntapi.workspace = true
+windows.workspace = true

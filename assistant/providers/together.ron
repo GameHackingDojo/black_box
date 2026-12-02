@@ -1,0 +1,11 @@
+(
+  id: "together",
+  name: "Together AI",
+  base_url: "https://api.together.xyz/v1",
+  api_key_env: ["TOGETHER_API_KEY"],
+  models: [
+    (id: "meta-llama/Llama-3.3-70B-Instruct-Turbo", name: "Llama 3.3 70B Turbo", tools: true),
+    (id: "Qwen/Qwen3-Coder-30B-A3B-Instruct-Turbo", name: "Qwen3 Coder 30B Turbo", tools: true),
+    (id: "deepseek-ai/DeepSeek-R1", name: "DeepSeek R1", tools: false),
+  ],
+)

@@ -1,0 +1,10 @@
+(
+  id: "deepseek",
+  name: "DeepSeek",
+  base_url: "https://api.deepseek.com/v1",
+  api_key_env: ["DEEPSEEK_API_KEY"],
+  models: [
+    (id: "deepseek-chat", name: "DeepSeek Chat", tools: true),
+    (id: "deepseek-reasoner", name: "DeepSeek Reasoner", tools: false),
+  ],
+)

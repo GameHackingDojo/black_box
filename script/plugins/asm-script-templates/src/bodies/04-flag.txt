@@ -1,0 +1,26 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Name       : %cheatName%
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+{$Lua}
+if syntaxcheck then return end
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+writeByte("%cheatName%", 1)
+
+createTimer(10, function() memrec.active = false end)
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+<<DISABLE_END>>

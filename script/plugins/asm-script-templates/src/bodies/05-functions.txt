@@ -1,0 +1,69 @@
+<<INFO>>
+{
+  Game Executable   : %processName%
+  Module Name       : %moduleName%
+  Executable Version: %exeVersion%
+  Script Name       : functions
+  Script Date       : %scriptDate%
+  Author            : %author%
+}
+
+<<INFO_END>>
+
+<<ENABLE>>
+
+alloc(functions, 4096, %moduleName%)
+registersymbol(functions)
+{
+//---------- function_#1 ----------
+aobscan%isModuleScan%(aob_fn_function_#1, %moduleName%, %signature%)   //%injectAddress%
+alloc(flag_function_#1, 8, %moduleName%)
+registersymbol(flag_function_#1)
+//alloc(argument_function_#1, 8, %moduleName%)
+//registersymbol(argument_function_#1)
+//---------------------------------
+
+//---------------------------------
+flag_function_#1:
+  dq 0
+
+//argument_function_#1:
+  //dq 0
+//---------------------------------
+
+functions:
+
+//---------- function_#1 ----------
+label_begin_function_#1:
+  cmp qword ptr [flag_function_#1],1
+  jne label_off_function_#1
+
+  //cmp qword ptr [argument_function_#1],0
+  //je label_off_function_#1
+
+  mov qword ptr [flag_function_#1],2
+
+  sub rsp,20
+  //mov rcx,argument_function_#1
+  //mov rcx,[rcx]
+  call aob_fn_function_#1
+  add rsp,20
+
+label_off_function_#1:
+  mov qword ptr [flag_function_#1],0
+  //jmp label_end_function_#1
+
+label_end_function_#1:
+//---------------------------------
+}
+label_return_functions:
+ret
+
+<<ENABLE_END>>
+
+<<DISABLE>>
+
+unregistersymbol(*)
+dealloc(*)
+
+<<DISABLE_END>>

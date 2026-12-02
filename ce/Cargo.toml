@@ -1,0 +1,14 @@
+[package]
+name = "ce"
+version = "0.1.0"
+publish.workspace = true
+edition.workspace = true
+
+[dependencies]
+common.workspace = true
+script.workspace = true
+mm.workspace = true
+dbg.workspace = true
+crossbeam.workspace = true
+parking_lot.workspace = true
+mlua.workspace = true
